@@ -44,8 +44,9 @@ type Renderer = (data: unknown) => Promise<string>;
 
 /** Read text file with the appropriate method for the runtime */
 async function readTextFile(path: string) {
-    if (typeof Bun !== "undefined") {
-        return await Bun.file(path).text();
+    const bun = (globalThis as any).Bun;
+    if (bun !== undefined) {
+        return await bun.file(path).text();
     }
     if (typeof Deno !== "undefined") {
         return await Deno.readTextFile(path);

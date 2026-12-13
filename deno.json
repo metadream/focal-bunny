@@ -1,6 +1,6 @@
 {
     "name": "@focal/bunny",
-    "version": "0.2.7",
+    "version": "0.2.10",
     "license": "MIT",
     "exports": "./bunny.ts",
     "compilerOptions": {

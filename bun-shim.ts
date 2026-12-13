@@ -1,19 +1,12 @@
-const MIME_TYPES: Record<string, string> = {
-    html: "text/html; charset=utf-8",
-    css: "text/css",
-    js: "text/javascript",
-    json: "application/json",
-    png: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    gif: "image/gif",
-    svg: "image/svg+xml",
-    ico: "image/x-icon",
-    txt: "text/plain",
-    pdf: "application/pdf",
-    webp: "image/webp",
-    avif: "image/avif",
-};
+import { extname } from "node:path";
+
+// `@std/media-types` is a JSR package; load it lazily so Bun can import this
+// shim without a JSR-aware resolver. Bun uses its native `Bun.file` anyway.
+let contentType: ((extension: string) => string | undefined) | undefined;
+if (typeof Deno !== "undefined") {
+    // @ts-ignore: JSR specifier, resolved by Deno at runtime.
+    ({ contentType } = await import("jsr:@std/media-types@^1.1.0"));
+}
 
 class Cookie {
     name: string;
@@ -117,8 +110,7 @@ class BunFile {
         return this._mtime;
     }
     get type(): string {
-        const ext = this.path.split(".").pop()?.toLowerCase() || "";
-        return MIME_TYPES[ext] || "application/octet-stream";
+        return contentType?.(extname(this.path).toLowerCase()) ?? "application/octet-stream";
     }
 
     async exists(): Promise<boolean> {
@@ -145,7 +137,7 @@ class BunFile {
     }
 }
 
-if (typeof Bun === "undefined" && typeof Deno !== "undefined") {
+if ((globalThis as { Bun?: unknown }).Bun === undefined && typeof Deno !== "undefined") {
     (globalThis as any).Bun = {
         Cookie,
         CookieMap,

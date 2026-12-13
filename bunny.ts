@@ -38,6 +38,37 @@ interface CookieStoreDeleteOptions {
     path?: string;
 }
 
+/** Minimal `Bun.Cookie` shape used by the cookie jar. */
+interface CookieLike {
+    name: string;
+    value: string;
+    serialize(): string;
+}
+
+interface CookieConstructor {
+    new (name: string, value: string, opts?: CookieInit): CookieLike;
+    new (opts: CookieInit): CookieLike;
+}
+
+/** Minimal `Bun.CookieMap` shape used by the cookie jar. */
+interface CookieMapLike {
+    readonly size: number;
+    get(name: string): string | null;
+    has(name: string): boolean;
+    set(name: string, value: string): void;
+    delete(name: string | CookieStoreDeleteOptions): void;
+    [Symbol.iterator](): IterableIterator<[string, string]>;
+}
+
+interface BunRuntimeLike {
+    Cookie: CookieConstructor;
+    CookieMap: new (init?: string) => CookieMapLike;
+    file(path: string): any;
+}
+
+/** Bun's global object (provided natively on Bun and by bun-shim on Deno). */
+const BunRuntime = (globalThis as any).Bun as BunRuntimeLike;
+
 interface RouteDef {
     method: string;
     pattern: string;
@@ -132,12 +163,12 @@ const sessionStore = new SessionStore();
 
 /** Cookie jar that mirrors Bun's `CookieMap` behavior and auto-applies changes to response headers. */
 export class CookieJar {
-    private map: Bun.CookieMap;
+    private map: CookieMapLike;
     private ctx: Context;
 
     constructor(ctx: Context) {
         this.ctx = ctx;
-        this.map = new Bun.CookieMap(ctx.req.headers.get("Cookie") || "");
+        this.map = new BunRuntime.CookieMap(ctx.req.headers.get("Cookie") || "");
     }
 
     get(name: string): string | null {
@@ -150,17 +181,17 @@ export class CookieJar {
 
     set(name: string, value: string, options?: CookieInit): void;
     set(options: CookieInit): void;
-    set(cookie: Bun.Cookie): void;
-    set(arg1: string | CookieInit | Bun.Cookie, arg2?: string | CookieInit, arg3?: CookieInit): void {
-        let cookie: Bun.Cookie;
-        if (arg1 instanceof Bun.Cookie) {
+    set(cookie: CookieLike): void;
+    set(arg1: string | CookieInit | CookieLike, arg2?: string | CookieInit, arg3?: CookieInit): void {
+        let cookie: CookieLike;
+        if (arg1 instanceof BunRuntime.Cookie) {
             cookie = arg1;
         } else if (typeof arg1 === "string") {
             const opts = arg3 ?? { httpOnly: true };
-            cookie = new Bun.Cookie(arg1, arg2 as string, opts);
+            cookie = new BunRuntime.Cookie(arg1, arg2 as string, opts);
         } else {
             const opts = arg1.httpOnly === undefined ? { ...arg1, httpOnly: true } : arg1;
-            cookie = new Bun.Cookie(opts);
+            cookie = new BunRuntime.Cookie(opts);
         }
         this.map.set(cookie.name, cookie.value);
         this.ctx.header("Set-Cookie", cookie.serialize());
@@ -476,12 +507,12 @@ export class Bunny {
             }
 
             const fullPath = resolve(localPath, filePath);
-            const file = Bun.file(fullPath);
+            const file = BunRuntime.file(fullPath);
 
             return (async () => {
                 if (!(await file.exists())) {
                     if (!filePath) {
-                        const idx = Bun.file(resolve(fullPath, "index.html"));
+                        const idx = BunRuntime.file(resolve(fullPath, "index.html"));
                         if (await idx.exists()) return await serveFile(c.req, idx);
                     }
                     throw new HttpError(404);
